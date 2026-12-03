@@ -445,6 +445,7 @@ const TABS = [
   {view:'link',     tab:'⑤ つなぐ言葉',   sub:'自分で作る'},
   {view:'quiz',     tab:'⑥ クイズ',       sub:'auto'},
   {view:'memo',     tab:'⑦ メモ',         sub:'原こうを作る'},
+  {view:'memo2',    tab:'⑦ メモ２',       sub:'原こうを作る'},
   {view:'practice', tab:'⑧ れんしゅう',   sub:'タイマー・ふり返り'},
   {view:'words',    tab:'重要語句',       sub:'ことばのいみ'}
 ];
@@ -621,17 +622,24 @@ const MEMO = {
   ]
 };
 
-let memo = {};
-try{ memo = JSON.parse(localStorage.getItem('booktalk_memo')||'{}')||{}; }catch(e){ memo = {}; }
-function memoSave(){ try{ localStorage.setItem('booktalk_memo', JSON.stringify(memo)); }catch(e){} }
+/* メモ と メモ２ は、べつべつにのこる（booktalk_memo／booktalk_memo2） */
+let memo = {}, memoKey = 'booktalk_memo';
+const memoStore = {};
+function memoLoad(k){
+  memoKey = k;
+  if(!(k in memoStore)){ try{ memoStore[k] = JSON.parse(localStorage.getItem(k)||'{}')||{}; }catch(e){ memoStore[k] = {}; } }
+  memo = memoStore[k];
+}
+memoLoad('booktalk_memo');
+function memoSave(){ memoStore[memoKey] = memo; try{ localStorage.setItem(memoKey, JSON.stringify(memo)); }catch(e){} }
 
-VIEWS.memo = function(){
+function memoView(key, view){ return function(){
+  memoLoad(key);
   const F = MEMO.fields;
   panel.innerHTML = `
     <div class="bar">
       <div class="lead">メモを書くと、右に話す原こうができるよ。</div>
       <div class="seg" id="mSeg"><span class="mseglab">見本</span>${MEMO.samples.map((s,k)=>`<button data-k="${k}" class="${memo.theme===s.theme&&MEMO.samples.some(x=>x.open===memo.open)?'on':''}">${s.theme}</button>`).join('')}</div>
-      <button class="btn main" id="mSpeak">読み上げる</button>
       <button class="btn" id="mPrint">印刷する</button>
       <button class="btn" id="mReset">もう一度</button>
     </div>
@@ -660,24 +668,16 @@ VIEWS.memo = function(){
       part('c-blue','まとめの言葉',v('close'));
   }
   draw();
-  const canSpeak = 'speechSynthesis' in window;
-  const sp = $('#mSpeak'); if(!canSpeak) sp.hidden = true;
-  sp.onclick = ()=>{
-    if(speechSynthesis.speaking){ speechSynthesis.cancel(); sp.textContent='読み上げる'; return; }
-    const txt = ['open','b1','s1','l1','b2','s2','l2','b3','s3','close'].map(k=>(memo[k]||'').replace(/[（）()]/g,'')).filter(s=>s.trim()).join('。');
-    if(!txt){ bubu(); return; }
-    const u = new SpeechSynthesisUtterance(txt); u.lang='ja-JP'; u.rate=0.95;
-    u.onend = u.onerror = ()=>{ sp.textContent='読み上げる'; };
-    speechSynthesis.speak(u); sp.textContent='とめる';
-  };
   panel.querySelectorAll('#mSeg button').forEach(b=>b.onclick=()=>{
     const isSample = MEMO.samples.some(s=>MEMO.fields.every(f=>(memo[f.k]||'')===(s[f.k]||'')));
     const hasText = MEMO.fields.some(f=>(memo[f.k]||'').trim());
     if(hasText && !isSample && !confirm('書いたメモが、見本に入れかわります。よいですか？'))return;
-    memo = Object.assign({}, MEMO.samples[+b.dataset.k]); memoSave(); if(canSpeak)speechSynthesis.cancel(); VIEWS.memo(); });
-  $('#mPrint').onclick = ()=>{ if(canSpeak)speechSynthesis.cancel(); window.print(); };
-  $('#mReset').onclick = ()=>{ if(!confirm('書いたメモを、ぜんぶけしますか？'))return; memo = {}; memoSave(); if(canSpeak)speechSynthesis.cancel(); VIEWS.memo(); };
-};
+    memo = Object.assign({}, MEMO.samples[+b.dataset.k]); memoSave(); VIEWS[view](); });
+  $('#mPrint').onclick = ()=>{ window.print(); };
+  $('#mReset').onclick = ()=>{ if(!confirm('書いたメモを、ぜんぶけしますか？'))return; memo = {}; memoSave(); VIEWS[view](); };
+}; }
+VIEWS.memo  = memoView('booktalk_memo',  'memo');
+VIEWS.memo2 = memoView('booktalk_memo2', 'memo2');
 
 /* ---- 重要語句 ---- */
 const WORD_IMG = {
@@ -837,6 +837,7 @@ VIEWS.theme = function(){
   });
   panel.querySelectorAll('.tgo').forEach(b=>b.onclick=()=>{
     const name=THEME.themes[+b.dataset.i].name;
+    memoLoad('booktalk_memo');
     if(memo.theme && memo.theme!==name && !confirm('メモのテーマを「'+name+'」に書きかえますか？'))return;
     memo.theme=name; memoSave(); pinpon();
     const idx=TABS.findIndex(t=>t.view==='memo');
