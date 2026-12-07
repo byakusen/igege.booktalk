@@ -640,6 +640,7 @@ function memoView(key, view){ return function(){
     <div class="bar">
       <div class="lead">メモを書くと、右に話す原こうができるよ。</div>
       <div class="seg" id="mSeg"><span class="mseglab">見本</span>${MEMO.samples.map((s,k)=>`<button data-k="${k}" class="${memo.theme===s.theme&&MEMO.samples.some(x=>x.open===memo.open)?'on':''}">${s.theme}</button>`).join('')}</div>
+      <button class="btn main" id="mCopy">コピーする</button>
       <button class="btn" id="mPrint">印刷する</button>
       <button class="btn" id="mReset">もう一度</button>
     </div>
@@ -673,6 +674,28 @@ function memoView(key, view){ return function(){
     const hasText = MEMO.fields.some(f=>(memo[f.k]||'').trim());
     if(hasText && !isSample && !confirm('書いたメモが、見本に入れかわります。よいですか？'))return;
     memo = Object.assign({}, MEMO.samples[+b.dataset.k]); memoSave(); VIEWS[view](); });
+  /* コピーする：原こうを文字にして、Classroom などにはりつけられるようにする */
+  function copyText(){
+    const g=k=>(memo[k]||'').trim();
+    const parts=[['初めの言葉',[g('open')]],
+      ['一さつ目の本のしょうかい',[g('b1'),g('s1')]],['次の本につなぐ言葉',[g('l1')]],
+      ['二さつ目の本のしょうかい',[g('b2'),g('s2')]],['次の本につなぐ言葉',[g('l2')]],
+      ['三さつ目の本のしょうかい',[g('b3'),g('s3')]],['まとめの言葉',[g('close')]]];
+    const body=parts.map(([lab,ls])=>{ const t=ls.filter(Boolean).join('\n'); return t?'【'+lab+'】\n'+t:''; }).filter(Boolean);
+    if(!body.length) return '';
+    return 'ブックトークの原こう\nテーマ：'+(g('theme')||'？')+'\n\n'+body.join('\n\n');
+  }
+  const cb=$('#mCopy');
+  cb.onclick = ()=>{
+    const txt=copyText();
+    if(!txt){ bubu(); cb.textContent='まだ書いていません'; setTimeout(()=>{cb.textContent='コピーする';},1800); return; }
+    const done=()=>{ pinpon(); cb.textContent='コピーしました ✓'; setTimeout(()=>{cb.textContent='コピーする';},1800); };
+    const old=()=>{ const ta=document.createElement('textarea'); ta.value=txt; ta.setAttribute('readonly','');
+      ta.style.cssText='position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select();
+      let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ta.remove();
+      if(ok) done(); else { bubu(); cb.textContent='コピーできませんでした'; setTimeout(()=>{cb.textContent='コピーする';},1800); } };
+    if(navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(done, old); else old();
+  };
   $('#mPrint').onclick = ()=>{ window.print(); };
   $('#mReset').onclick = ()=>{ if(!confirm('書いたメモを、ぜんぶけしますか？'))return; memo = {}; memoSave(); VIEWS[view](); };
 }; }
